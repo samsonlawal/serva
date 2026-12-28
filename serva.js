@@ -20,7 +20,7 @@ serva.on("connection", (socket) => {
     const [method, path, version] = lines[0].split(" ");
 
     const headers = {};
-    for (let i = 0; i < lines.length; i++) {
+    for (let i = 1; i < lines.length; i++) {
       const [key, ...valueParts] = lines[i].split(":");
       headers[key.trim().toLowerCase()] = valueParts.join(":").trim();
     }
@@ -29,8 +29,16 @@ serva.on("connection", (socket) => {
 
     const body = `You requested ${path}`;
     socket.write(
-      `HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+      `HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: text/plain\r\n\r\n${body}`,
     );
+  });
+
+  socket.on("error", (error) => {
+    if (error.code === "ECONNRESET") {
+      console.log("Client disconnected abruptly");
+    } else {
+      console.error("Socket error:", error.message);
+    }
   });
 });
 

@@ -2,6 +2,21 @@ const net = require("net");
 
 const serva = net.createServer();
 
+const STATUS_TEXT = {
+  200: "OK",
+  400: "Bad Request",
+  404: "Not Found",
+  500: "Internal Server Error",
+};
+
+const htmlBody = `<h1>This is an html page.</h1>`;
+const jsonBody = JSON.stringify({ message: "this is json" });
+
+const body = {
+  "/": htmlBody,
+  "/json": jsonBody,
+};
+
 serva.on("connection", (socket) => {
   let buffer = Buffer.alloc(0);
 
@@ -25,11 +40,40 @@ serva.on("connection", (socket) => {
       headers[key.trim().toLowerCase()] = valueParts.join(":").trim();
     }
 
-    console.log({ method, path, version, headers });
+    console.log({
+      method,
+      path,
+      version,
+      headers,
+      // connection
+    });
 
-    const body = `You requested ${path}`;
+    // const body = `You requested ${path}`;
+
+    let responseBody;
+    let statusCode;
+    let contentType;
+    let contentLength;
+
+    if (path === "/") {
+      responseBody = body["/"];
+      statusCode = 200;
+      contentType = "text/html";
+      contentLength = Buffer.byteLength(responseBody);
+    } else if (path === "/json") {
+      responseBody = body["/json"];
+      statusCode = 200;
+      contentType = "application/json";
+      contentLength = Buffer.byteLength(responseBody);
+    } else {
+      responseBody = "Not Found";
+      statusCode = 404;
+      contentType = "text/plain";
+      contentLength = Buffer.byteLength(responseBody);
+    }
+
     socket.write(
-      `HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: text/plain\r\n\r\n${body}`,
+      `HTTP/1.1 ${statusCode} ${STATUS_TEXT[statusCode]}\r\nContent-Length: ${contentLength}\r\nContent-Type: ${contentType}\r\n\r\n${responseBody}`,
     );
   });
 

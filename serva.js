@@ -42,25 +42,40 @@ serva.on("connection", (socket) => {
       headers[key.trim().toLowerCase()] = valueParts.join(":").trim();
     }
 
+    const ReqcontentLength = Number(headers["content-length"] || 0);
+    const totalLength = headerEndIndex + 4 + ReqcontentLength;
+
+    const requestBody = buffer.subarray(buffer, totalLength).toString("utf-8");
+
     console.log({
       method,
       path,
       version,
-      headers,
-      // connection
+      requestBody,
+      // headers,
+      // connection,
     });
-
-    // const body = `You requested ${path}`;
-
     let responseBody;
     let statusCode;
     let contentType;
     let contentLength;
 
+    // if (statusCode === 404) return;
+    buffer = buffer.subarray(totalLength);
+
     if (method === "GET" && path === "/") {
       responseBody = indexHtml;
       statusCode = 200;
       contentType = "text/html";
+      contentLength = Buffer.byteLength(responseBody);
+    } else if (method === "GET" && path === "/ping") {
+      responseBody = JSON.stringify({
+        status: "ok",
+        server: "serva",
+        timestamp: new Date().toISOString(),
+      });
+      statusCode = 200;
+      contentType = "application/json";
       contentLength = Buffer.byteLength(responseBody);
     } else if (method === "GET" && path === "/json") {
       responseBody = JSON.stringify({
@@ -72,6 +87,26 @@ serva.on("connection", (socket) => {
       contentType = "application/json";
       contentLength = Buffer.byteLength(responseBody);
     } else if (method === "POST" && path === "/echo") {
+      try {
+        const parsedData = JSON.parse(requestBody);
+        responseBody = JSON.stringify({
+          received: true,
+          method,
+          path,
+          data: parsedData,
+        });
+        statusCode = 200;
+        contentType = "application/json";
+        contentLength = Buffer.byteLength(responseBody);
+      } catch (err) {
+        responseBody = JSON.stringify({
+          error: "Invalid JSON body",
+        });
+        statusCode = 400;
+        contentType = "application/json";
+        contentLength = Buffer.byteLength(responseBody);
+      }
+    } else if (method === "POST" && path === "/post") {
       try {
         const parsedData = JSON.parse(requestBody);
         responseBody = JSON.stringify({

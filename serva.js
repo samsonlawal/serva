@@ -1,4 +1,6 @@
 const net = require("net");
+const fs = require("fs");
+const indexHtml = fs.readFileSync("index.html", "utf8");
 
 const serva = net.createServer();
 
@@ -55,18 +57,42 @@ serva.on("connection", (socket) => {
     let contentType;
     let contentLength;
 
-    if (path === "/") {
-      responseBody = body["/"];
+    if (method === "GET" && path === "/") {
+      responseBody = indexHtml;
       statusCode = 200;
       contentType = "text/html";
       contentLength = Buffer.byteLength(responseBody);
-    } else if (path === "/json") {
-      responseBody = body["/json"];
+    } else if (method === "GET" && path === "/json") {
+      responseBody = JSON.stringify({
+        status: "ok",
+        server: "serva",
+        timestamp: new Date().toISOString(),
+      });
       statusCode = 200;
       contentType = "application/json";
       contentLength = Buffer.byteLength(responseBody);
+    } else if (method === "POST" && path === "/echo") {
+      try {
+        const parsedData = JSON.parse(requestBody);
+        responseBody = JSON.stringify({
+          received: true,
+          method,
+          path,
+          data: parsedData,
+        });
+        statusCode = 200;
+        contentType = "application/json";
+        contentLength = Buffer.byteLength(responseBody);
+      } catch (err) {
+        responseBody = JSON.stringify({
+          error: "Invalid JSON body",
+        });
+        statusCode = 400;
+        contentType = "application/json";
+        contentLength = Buffer.byteLength(responseBody);
+      }
     } else {
-      responseBody = "Not Found";
+      responseBody = `Cannot ${method} ${path}`;
       statusCode = 404;
       contentType = "text/plain";
       contentLength = Buffer.byteLength(responseBody);

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTTP/1.1 Engine — Custom TCP Server</title>
+  <style>
+    :root {
+      --bg: #090d16; --surface: #111827; --hover: #1a2234; --border: #1f2937;
+      --text: #f3f4f6; --muted: #9ca3af; --accent: #38bdf8;
+      --green: #34d399; --amber: #fbbf24; --red: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; }
+    a { color: inherit; text-decoration: none; }
+    code { font-family: var(--mono); font-size: 0.85em; background: rgba(255,255,255,0.07); padding: 0.15rem 0.35rem; border-radius: 4px; }
+
+    nav { border-bottom: 1px solid var(--border); background: rgba(9,13,22,0.9); position: sticky; top: 0; z-index: 10; }
+    .nav-inner { max-width: 1020px; margin: 0 auto; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-family: var(--mono); font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .nav-links { display: flex; align-items: center; gap: 1.5rem; font-size: 0.9rem; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .gh-btn { background: var(--surface); border: 1px solid var(--border); padding: 0.4rem 0.85rem; border-radius: 6px; color: var(--text); font-weight: 500; }
+    .gh-btn:hover { border-color: var(--accent); }
+
+    main { max-width: 1020px; margin: 0 auto; padding: 3rem 1.5rem 5rem; display: flex; flex-direction: column; gap: 3.5rem; }
+    .hero { text-align: center; max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1.15rem; }
+    .pill { font-family: var(--mono); font-size: 0.78rem; color: var(--accent); background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); padding: 0.25rem 0.85rem; border-radius: 999px; }
+    .hero h1 { font-size: clamp(2rem, 4vw, 2.85rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+    .hero p { color: var(--muted); font-size: 1.05rem; }
+    .hero-actions { display: flex; gap: 0.9rem; margin-top: 0.5rem; flex-wrap: wrap; justify-content: center; }
+    .btn-primary { background: var(--accent); color: #090d16; font-weight: 600; padding: 0.65rem 1.35rem; border-radius: 8px; }
+    .btn-secondary { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 500; padding: 0.65rem 1.35rem; border-radius: 8px; }
+    .btn-secondary:hover { border-color: var(--muted); }
+
+    .sec-head { margin-bottom: 1.25rem; }
+    .sec-head h2 { font-size: 1.35rem; font-weight: 700; }
+    .sec-head p { color: var(--muted); font-size: 0.92rem; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.15rem; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.35rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    .tag { font-family: var(--mono); font-size: 0.75rem; color: var(--accent); }
+    .card h3 { font-size: 1.02rem; }
+    .card p { color: var(--muted); font-size: 0.88rem; }
+
+    .routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.9rem; }
+    .route-link { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.95rem 1.15rem; display: flex; justify-content: space-between; align-items: center; transition: 0.15s; }
+    .route-link:hover { background: var(--hover); border-color: var(--accent); transform: translateY(-2px); }
+    .r-path { font-family: var(--mono); font-size: 0.9rem; font-weight: 600; }
+    .badge { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 4px; background: rgba(52,211,153,0.15); color: var(--green); }
+    .badge-warn { background: rgba(251,191,36,0.15); color: var(--amber); }
+
+    .wb { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .wb-bar { display: flex; gap: 0.6rem; padding: 1.15rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    select, input, textarea { background: var(--bg); border: 1px solid var(--border); color: var(--text); font-family: var(--mono); font-size: 0.88rem; border-radius: 6px; padding: 0.55rem 0.8rem; }
+    select:focus, input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .path-in { flex: 1; min-width: 170px; }
+    .send-btn { background: var(--accent); color: #090d16; border: none; border-radius: 6px; padding: 0.55rem 1.3rem; font-weight: 700; cursor: pointer; }
+    .send-btn:hover { opacity: 0.9; }
+
+    .presets { padding: 0.7rem 1.15rem; background: rgba(9,13,22,0.45); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
+    .chip { font-family: var(--mono); font-size: 0.76rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 0.22rem 0.6rem; border-radius: 5px; cursor: pointer; }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; }
+    @media (max-width: 768px) { .wb-grid { grid-template-columns: 1fr; } }
+    .pane { padding: 1.15rem; display: flex; flex-direction: column; gap: 0.7rem; }
+    .pane:first-child { border-right: 1px solid var(--border); }
+    .p-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); display: flex; justify-content: space-between; }
+    textarea { width: 100%; resize: vertical; }
+    pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.85rem; font-family: var(--mono); font-size: 0.82rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word; min-height: 185px; color: #d1d5db; }
+    .ok { color: var(--green); font-weight: 700; }
+    .err { color: var(--red); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <div class="brand"><span class="dot"></span><span>http11-server :4040</span></div>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#routes">Routes</a>
+        <a href="#workbench">HTTP Tester</a>
+        <a href="https://github.com" target="_blank" rel="noopener" class="gh-btn">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <section class="hero">
+      <span class="pill">RFC 9112 • Raw TCP Socket Engine</span>
+      <h1>HTTP/1.1 Built From Scratch</h1>
+      <p>Custom TCP/HTTP server running on port <strong>4040</strong>. Zero frameworks—just raw socket reads, manual header parsing, route dispatch, and plaintext wire inspection.</p>
+      <div class="hero-actions">
+        <a href="#workbench" class="btn-primary">Test HTTP Methods &amp; Routes</a>
+        <a href="https://github.com" target="_blank" rel="noopener" class="btn-secondary">View Source on GitHub</a>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="sec-head">
+        <h2>Core Capabilities</h2>
+        <p>What this server handles directly over raw TCP connections.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <span class="tag">01 / SOCKET LAYER</span>
+          <h3>Raw TCP Stream Parsing</h3>
+          <p>Reads byte streams, splits request lines on <code>\r\n</code>, and separates headers from body payloads at <code>\r\n\r\n</code>.</p>
+        </div>
+        <div class="card">
+          <span class="tag">02 / DISPATCHER</span>
+          <h3>Method &amp; Path Routing</h3>
+          <p>Matches HTTP verbs (<code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>DELETE</code>) and URI paths to handler functions.</p>
+        </div>
+        <div class="card">
+          <span class="tag">03 / FRAMING</span>
+          <h3>Content-Length &amp; MIME</h3>
+          <p>Calculates exact byte lengths and serves HTML, JSON, and plain text with proper <code>Content-Type</code> headers.</p>
+        </div>
+        <div class="card">
+          <span class="tag">04 / PERSISTENCE</span>
+          <h3>Connection Lifecycle</h3>
+          <p>Parses <code>Connection: keep-alive</code> and <code>Connection: close</code> to manage TCP socket reuse.</p>
+        </div>
+        <div class="card">
+          <span class="tag">05 / DIAGNOSTICS</span>
+          <h3>Header &amp; Body Echo</h3>
+          <p>Inspects incoming headers and echoes request payloads back to verify <code>Content-Length</code> body reads.</p>
+        </div>
+        <div class="card">
+          <span class="tag">06 / SECURITY LAB</span>
+          <h3>Plaintext Wire Visibility</h3>
+          <p>Inspects unencrypted HTTP/1.1 traffic in Wireshark on port 4040 before upgrading the socket layer to TLS.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="routes">
+      <div class="sec-head">
+        <h2>Direct Browser Routes</h2>
+        <p>Click any link to trigger a standard browser navigation (<code>GET</code>) and test your router.</p>
+      </div>
+      <div class="routes">
+        <a href="/ping" class="route-link"><span class="r-path">/ping</span><span class="badge">GET</span></a>
+        <a href="/headers" class="route-link"><span class="r-path">/headers</span><span class="badge">GET</span></a>
+        <a href="/status" class="route-link"><span class="r-path">/status</span><span class="badge">GET</span></a>
+        <a href="/non-existent" class="route-link"><span class="r-path">/non-existent</span><span class="badge badge-warn">404 TEST</span></a>
+      </div>
+    </section>
+    <section id="workbench">
+      <div class="sec-head">
+        <h2>Live HTTP Method &amp; Route Workbench</h2>
+        <p>Dispatch real HTTP requests to your server and inspect the status, headers, and raw response.</p>
+      </div>
+      <div class="wb">
+        <div class="wb-bar">
+          <select id="method">
+            <option value="GET">GET</option>
+            <option value="POST" selected>POST</option>
+            <option value="PUT">PUT</option>
+            <option value="DELETE">DELETE</option>
+            <option value="HEAD">HEAD</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+          <input type="text" id="path" class="path-in" value="/post" placeholder="/route" />
+          <button id="sendBtn" class="send-btn">Send Request</button>
+        </div>
+
+        <div class="presets">
+          <span>Presets:</span>
+          <button class="chip" data-m="GET" data-p="/ping" data-b="">GET /ping</button>
+          <button class="chip" data-m="POST" data-p="/post" data-b='{"message":"hello tcp","port":4040}'>POST /post</button>
+          <button class="chip" data-m="PUT" data-p="/update" data-b='{"id":1,"status":"active"}'>PUT /update</button>
+          <button class="chip" data-m="DELETE" data-p="/item/1" data-b="">DELETE /item/1</button>
+          <button class="chip" data-m="OPTIONS" data-p="/" data-b="">OPTIONS /</button>
+        </div>
+
+        <div class="wb-grid">
+          <div class="pane">
+            <div class="p-title"><span>Request Headers &amp; Body</span><span>application/json</span></div>
+            <textarea id="headersIn" rows="3">{"X-Custom-Header": "wireshark-test"}</textarea>
+            <textarea id="bodyIn" rows="5">{"message": "hello tcp server", "port": 4040}</textarea>
+          </div>
+          <div class="pane">
+            <div class="p-title"><span>Server Response</span><span id="statusMeta">Waiting...</span></div>
+            <pre id="out">Click "Send Request" or a preset above to test a route...</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const methodEl = document.getElementById("method");
+    const pathEl = document.getElementById("path");
+    const headersEl = document.getElementById("headersIn");
+    const bodyEl = document.getElementById("bodyIn");
+    const outEl = document.getElementById("out");
+    const metaEl = document.getElementById("statusMeta");
+
+    document.querySelectorAll(".chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        methodEl.value = btn.dataset.m;
+        pathEl.value = btn.dataset.p;
+        bodyEl.value = btn.dataset.b;
+        sendReq();
+      });
+    });
+
+    document.getElementById("sendBtn").addEventListener("click", sendReq);
+
+    async function sendReq() {
+      const method = methodEl.value;
+      const path = pathEl.value.startsWith("/") ? pathEl.value : "/" + pathEl.value;
+      let headers = { "Content-Type": "application/json" };
+
+      try {
+        if (headersEl.value.trim()) headers = { ...headers, ...JSON.parse(headersEl.value) };
+      } catch {
+        metaEl.innerHTML = '<span class="err">Invalid JSON Headers</span>';
+        return;
+      }
+
+      const opts = { method, headers };
+      if (method !== "GET" && method !== "HEAD" && bodyEl.value.trim()) opts.body = bodyEl.value;
+
+      metaEl.textContent = `Sending ${method} ${path}...`;
+      const t0 = performance.now();
+
+      try {
+        const res = await fetch(path, opts);
+        const ms = (performance.now() - t0).toFixed(1);
+        const text = await res.text();
+        let resHdrs = "";
+        res.headers.forEach((v, k) => { resHdrs += `${k}: ${v}\n`; });
+
+        metaEl.innerHTML = `<span class="${res.ok ? "ok" : "err"}">${res.status} ${res.statusText}</span> • ${ms} ms`;
+        outEl.textContent = `HTTP/1.1 ${res.status} ${res.statusText}\n${resHdrs}\n${text || "(empty body)"}`;
+      } catch (err) {
+        const ms = (performance.now() - t0).toFixed(1);
+        metaEl.innerHTML = `<span class="err">Connection Failed</span> • ${ms} ms`;
+        outEl.textContent = `Dispatched ${method} ${path} over TCP, but response failed:\n${err.message}\n\nCheck Wireshark—the raw packet was still sent!`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -46,14 +46,14 @@ serva.on("connection", (socket) => {
     const totalLength = headerEndIndex + 4 + ReqcontentLength;
 
     const requestBody = buffer.subarray(buffer, totalLength).toString("utf-8");
-
+    let connection = headers.connection;
     console.log({
       method,
       path,
       version,
       requestBody,
       // headers,
-      // connection,
+      connection,
     });
     let responseBody;
     let statusCode;
@@ -73,6 +73,7 @@ serva.on("connection", (socket) => {
         status: "ok",
         server: "serva",
         timestamp: new Date().toISOString(),
+        message: "pong",
       });
       statusCode = 200;
       contentType = "application/json";
@@ -136,6 +137,14 @@ serva.on("connection", (socket) => {
     socket.write(
       `HTTP/1.1 ${statusCode} ${STATUS_TEXT[statusCode]}\r\nContent-Length: ${contentLength}\r\nContent-Type: ${contentType}\r\n\r\n${responseBody}`,
     );
+
+    if (
+      version === "HTTP/1.0" ||
+      headers["connection"] !== "keep-alive" ||
+      statusCode === 404
+    ) {
+      socket.end("yollo");
+    }
   });
 
   socket.on("error", (error) => {
@@ -144,6 +153,10 @@ serva.on("connection", (socket) => {
     } else {
       console.error("Socket error:", error.message);
     }
+  });
+
+  socket.on("end", (what) => {
+    console.log(what);
   });
 });
 
